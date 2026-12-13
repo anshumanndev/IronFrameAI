@@ -15,6 +15,8 @@ export function setActiveWorkspaceGetter(fn: () => string | null) {
   activeWorkspaceIdGetter = fn;
 }
 
+const API_BASE_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '';
+
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   const wsId = activeWorkspaceIdGetter();
@@ -25,7 +27,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     headers.set('Content-Type', 'application/json');
   }
 
-  const res = await fetch(`/api/v1${path}`, {
+  const res = await fetch(`${API_BASE_URL}/api/v1${path}`, {
     ...init,
     headers,
     credentials: 'include',

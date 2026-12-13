@@ -19,7 +19,7 @@
     "build": "npm --workspace=packages/shared run build && npm --workspace=server run build && npm --workspace=worker run build && npm --workspace=client run build",
     "typecheck": "npm --workspace=packages/shared run typecheck && npm --workspace=server run typecheck && npm --workspace=worker run typecheck && npm --workspace=client run typecheck",
     "test": "npm --workspace=server run test",
-    "start": "npm --workspace=server run start",
+    "start": "sh -c 'node server/dist/index.js & node worker/dist/index.js & wait'",
     "start:server": "npm --workspace=server run start",
     "start:worker": "npm --workspace=worker run start",
     "postinstall": "npm --workspace=packages/shared run build && npm --workspace=server run build && npm --workspace=worker run build"
