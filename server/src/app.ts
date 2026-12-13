@@ -49,7 +49,7 @@ export function createApp() {
   app.use(
     cors({
       origin(origin, callback) {
-        if (!origin || allowedOrigins.has(origin)) {
+        if (!origin || allowedOrigins.has(origin) || /^https:\/\/[^/]+\.vercel\.app$/.test(origin)) {
           callback(null, true);
           return;
         }
