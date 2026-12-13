@@ -31,22 +31,36 @@ export function createApp() {
     }),
   );
 
-  app.use(
-    cors({
-      origin: env.CLIENT_ORIGIN,
-      credentials: true,
-    }),
-  );
-
-  app.use(express.json({ limit: '2mb' }));
-  app.use(cookieParser());
-
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 100,
     standardHeaders: true,
     legacyHeaders: false,
   });
+
+  app.set('trust proxy', 1);
+
+  const allowedOrigins = new Set(
+    env.CLIENT_ORIGIN.split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  );
+
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin || allowedOrigins.has(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(new Error('Origin not allowed'));
+      },
+      credentials: true,
+    }),
+  );
+
+  app.use(express.json({ limit: '2mb' }));
+  app.use(cookieParser());
 
   app.use('/api/v1/health', healthRouter);
   app.use('/api/v1/auth', authLimiter, authRouter);
