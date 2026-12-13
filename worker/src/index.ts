@@ -324,13 +324,15 @@ async function processAssembleJob(job: JobRow, tempDir: string) {
     id: string;
     title: string;
     duration_sec: number;
-    asset_id: string;
-    storage_key: string;
-    mime_type: string;
+    asset_id: string | null;
+    storage_key: string | null;
+    mime_type: string | null;
+    visual_description: string;
+    narration_text: string;
   }>(
-    `SELECT sc.id, sc.title, sc.duration_sec, sc.asset_id, ma.storage_key, ma.mime_type
+    `SELECT sc.id, sc.title, sc.duration_sec, sc.asset_id, ma.storage_key, ma.mime_type, sc.visual_description, sc.narration_text
      FROM scenes sc
-     JOIN media_assets ma ON ma.id = sc.asset_id
+     LEFT JOIN media_assets ma ON ma.id = sc.asset_id
      WHERE sc.project_id = $1 AND sc.workspace_id = $2
      ORDER BY sc.sort_order ASC, sc.created_at ASC`,
     [job.project_id, job.workspace_id],
@@ -355,15 +357,41 @@ async function processAssembleJob(job: JobRow, tempDir: string) {
 
   for (let i = 0; i < scenes.length; i++) {
     const sc = scenes[i];
-    const assetPath = resolveStoragePath(sc.storage_key);
-    if (!existsSync(assetPath)) {
-      throw new Error(`Media file missing for scene "${sc.title}"`);
-    }
     const dur = Math.max(1, Number(sc.duration_sec) || 5);
     totalDuration += dur;
 
     const segPath = path.join(tempDir, `seg_${i}.mp4`);
-    const isImage = sc.mime_type.startsWith('image/');
+
+    if (!sc.storage_key) {
+      const accent = i % 3 === 0 ? '0x7f1d1d' : i % 3 === 1 ? '0x27272a' : '0x18181b';
+      const generatedVf =
+        `drawbox=x='-w/4+t*w/12':y=h*0.12:w=w*0.72:h=h*0.76:color=${accent}@0.55:t=fill,` +
+        `drawbox=x='w*0.08':y='h*0.82':w='w*0.84':h='h*0.025':color=0xe03131@0.9:t=fill,` +
+        `drawbox=x='w*0.10':y='h*0.86':w='w*0.80':h='h*0.010':color=0xffffff@0.45:t=fill,` +
+        `format=yuv420p,fps=30`;
+
+      await runFfmpegWithProgress(
+        [
+          '-f', 'lavfi', '-i', `color=c=0x09090b:s=${width}x${height}:d=${dur}:r=30`,
+          '-f', 'lavfi', '-i', `sine=frequency=${110 + i * 35}:sample_rate=44100:duration=${dur}`,
+          '-vf', generatedVf,
+          '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22',
+          '-c:a', 'aac', '-b:a', '128k', '-shortest', segPath,
+        ],
+        dur,
+        async () => {},
+      );
+      segmentPaths.push(segPath);
+      await updateProgress(job.id, Math.min(70, Math.round(((i + 1) / scenes.length) * 65)));
+      continue;
+    }
+
+    const assetPath = resolveStoragePath(sc.storage_key);
+    if (!existsSync(assetPath)) {
+      throw new Error(`Media file missing for scene "${sc.title}"`);
+    }
+
+    const isImage = sc.mime_type?.startsWith('image/') ?? false;
 
     if (isImage) {
       await runFfmpegWithProgress(
@@ -596,18 +624,20 @@ async function loop() {
     try {
       const job = await claimNextJob();
       if (job) {
-        await processJob(job);
-        continue;
+        processJob(job).catch((err) => {
+          console.error(`[worker] Job ${job.id} processing error:`, err);
+        });
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       }
     } catch (err) {
-      // Table might not exist yet during first-second startup before migrations run
-      const msg = (err as Error).message || '';
-      if (!msg.includes('does not exist') && !msg.includes('ECONNREFUSED')) {
-        console.error('[worker] Poll error:', msg);
-      }
+      console.error('[worker] Error in main loop:', err);
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
-    await new Promise((r) => setTimeout(r, POLL_MS));
   }
 }
 
-loop();
+loop().catch((err) => {
+  console.error('[worker] Fatal error:', err);
+  process.exit(1);
+});

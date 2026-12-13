@@ -216,7 +216,9 @@ export const AIVideoStudioPage: React.FC = () => {
           fitMode,
           voiceoverAssetId: voiceoverAssetId || null,
           musicAssetId: musicAssetId || null,
-          subtitleSrt: subtitleSrt || scenes.map((s) => s.narration_text).filter(Boolean).join('\n'),
+          subtitleSrt:
+            subtitleSrt ||
+            scenes.map((s) => s.narration_text || s.title).filter(Boolean).join('\n'),
           burnSubtitles: true,
         }),
       });

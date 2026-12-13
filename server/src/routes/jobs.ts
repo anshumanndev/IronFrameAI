@@ -157,16 +157,8 @@ jobsRouter.post('/assemble', requireRole(['ADMIN', 'EDITOR']), async (req, res, 
       throw new HttpError(400, 'NO_SCENES', 'Project has no scenes to assemble');
     }
 
-    const missingAssets = selectedScenes.filter((s) => !s.asset_id);
-    if (missingAssets.length > 0) {
-      throw new HttpError(
-        400,
-        'SCENES_MISSING_ASSETS',
-        `Attach visual media to all scenes before assembly (missing on: ${missingAssets
-          .map((m) => m.title)
-          .join(', ')})`,
-      );
-    }
+    // Missing scene assets are intentionally allowed. The worker generates
+    // procedural animated backgrounds for AI/faceless scenes without uploads.
 
     const job = await withTransaction(async (client) => {
       const ins = await client.query(
