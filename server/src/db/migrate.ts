@@ -4,9 +4,27 @@ import { fileURLToPath } from 'url';
 import { pool } from './index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const migrationsDir = path.join(__dirname, 'migrations');
+const migrationsDirCandidates = [
+  path.join(__dirname, 'migrations'),
+  path.resolve(__dirname, '../../src/db/migrations'),
+  path.resolve(__dirname, '../../../server/src/db/migrations'),
+];
+
+async function resolveMigrationsDir(): Promise<string> {
+  for (const candidate of migrationsDirCandidates) {
+    try {
+      await fs.access(candidate);
+      return candidate;
+    } catch {
+      // Try the next deployment layout.
+    }
+  }
+  throw new Error(`Migration directory not found. Checked: ${migrationsDirCandidates.join(', ')}`);
+}
 
 export async function runMigrations(): Promise<void> {
+  const migrationsDir = await resolveMigrationsDir();
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS _migrations (
       id SERIAL PRIMARY KEY,
